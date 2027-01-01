@@ -21,8 +21,9 @@ export function SearchBox({ onPick, label = 'Where do you want to go?', placehol
       for (const f of FEATURES) if (f.label.toLowerCase().includes(t)) list.push({ pick: { type: 'feature', key: f.key, label: f.label }, label: f.label, detail: 'Facility', icon: Tag });
     }
     for (const p of found.data?.items ?? []) list.push({ pick: { type: 'place', id: p.id, name: p.name, place: p }, label: p.name, detail: [categoryLabel(p.category), p.address || p.city].filter(Boolean).join(', '), icon: MapPin });
-    if (!placesOnly) list.push({ pick: { type: 'area', q: text.trim() }, label: `Go to "${text.trim()}" on the map`, detail: 'City or area', icon: MapPin });
-    return list.slice(0, 9);
+    const all = list.slice(0, 8);
+    if (!placesOnly) all.push({ pick: { type: 'area', q: text.trim() }, label: `Go to "${text.trim()}" on the map`, detail: 'City or area', icon: MapPin });
+    return all;
   }, [text, found.data, placesOnly]);
   const choose = (p: Pick) => { setOpen(false); setActive(-1); if (p.type === 'place') setText(p.name); onPick(p); };
   const shown = open && text.trim().length >= 2;

@@ -29,6 +29,7 @@ export const authLimiter = limiter(15, 20, 'Too many attempts. Please wait 15 mi
 export const mailLimiter = limiter(60, 6, 'Too many emails requested. Please try again in an hour.');
 export const writeLimiter = limiter(10, 40, 'You are posting very quickly. Please wait a few minutes.');
 export const aiLimiter = limiter(10, 40, 'The assistant is getting a lot of requests from you. Please wait a few minutes.');
+export const areaLimiter = limiter(10, 300, 'You have loaded a lot of areas. Please wait a few minutes.');
 export const osmLimiter = limiter(10, 30, 'Too many map lookups. Please wait a few minutes.');
 
 export function errorHandler(err: any, req: Request, res: Response, _next: NextFunction) {

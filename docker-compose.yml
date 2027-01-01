@@ -7,6 +7,9 @@ services:
     ports: ["${APP_PORT:-4100}:4100"]
     environment:
       MONGO_URI: mongodb://mongo:27017/everyone
+      # Encrypts private details. Create it once with `openssl rand -base64 32` and never lose it.
+      DATA_KEY: ${DATA_KEY:?Set DATA_KEY in .env. Create one with openssl rand -base64 32}
+      DATA_KEYS_OLD: ${DATA_KEYS_OLD:-}
       CLIENT_URL: ${CLIENT_URL:-http://localhost:4100}
       TRUST_PROXY: ${TRUST_PROXY:-0}
       SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}

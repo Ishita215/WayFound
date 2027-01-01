@@ -1,6 +1,6 @@
 # What has been checked
 
-Last full run: 31 December 2026, on macOS with Node 26, MongoDB 8.0 and Google Chrome.
+Last full run: 1 January 2027, on macOS with Node 26, MongoDB 8.0 and Google Chrome.
 
 ## Automated
 
@@ -30,7 +30,8 @@ with production settings.
   Safari. Firefox has no speech recognition, so it offers typing only.
 - **Docker.** It is not installed on the development machine. The image's install, build and start steps were run by hand,
   but `docker compose up` was not.
-- **Google login, SMTP, Cloudinary and wheelchair routing.** These need accounts.
+- **Google login with a real Google account.** Tests replace Google's servers.
+- **SMTP, Cloudinary and wheelchair routing.** These need accounts.
 - **Other browsers and real phones.** Only Chrome was used, with emulated screen sizes.
 
 ## Before a public launch

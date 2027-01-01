@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/index.ts",
-    "build": "esbuild src/index.ts src/scripts/seed.ts src/scripts/create-admin.ts --bundle --platform=node --format=esm --packages=external --outdir=dist --outbase=src --sourcemap",
+    "build": "esbuild src/index.ts src/scripts/seed.ts src/scripts/create-admin.ts src/scripts/backup.ts --bundle --platform=node --format=esm --packages=external --outdir=dist --outbase=src --sourcemap",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "backup": "tsx src/scripts/backup.ts",
     "seed": "tsx src/scripts/seed.ts",
     "create-admin": "tsx src/scripts/create-admin.ts"
   },

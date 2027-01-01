@@ -37,4 +37,6 @@ export interface AppConfig {
   google: boolean; email: boolean; wheelchairRouting: boolean; ai: { provider: string; model: string | null; assistant: 'model' | 'rules'; imageAnalysis: boolean }; defaultCenter: { city: string; lat: number; lng: number };
 }
 export interface Route { distance: number; duration: number; geometry: [number, number][]; steps: { text: string; distance: number }[]; profile: 'wheelchair' | 'foot'; provider: string; notice: string }
+export type MapPlace = Pick<Place, 'id' | 'name' | 'category' | 'address' | 'city' | 'lat' | 'lng' | 'markerStatus' | 'isDemo'>;
+export interface Understood { text: string; category: string | null; area: GeoHit | null }
 export interface GeoHit { name: string; label: string; lat: number; lng: number; bbox: [number, number, number, number] }

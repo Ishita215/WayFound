@@ -11,7 +11,7 @@ import { storeImage, upload } from '../services/media.ts';
 import { cardFields, recommend, refreshRating, toCard } from '../services/places.ts';
 import { contributionStats } from '../services/platform.ts';
 import { endSession } from '../services/sessions.ts';
-import { BCRYPT_ROUNDS, publicUser } from './auth.ts';
+import { BCRYPT_ROUNDS, publicUser, securityNotice } from './auth.ts';
 
 export const meRouter = Router();
 meRouter.use(requireUser);
@@ -89,12 +89,21 @@ meRouter.post('/password', async (req, res) => {
   user.passwordHash = await bcrypt.hash(body.password, BCRYPT_ROUNDS);
   await user.save();
   await Session.deleteMany({ userId: user._id, _id: { $ne: req.sessionId } });
+  void securityNotice(user, 'Your password was changed.');
   res.json({ ok: true });
 });
 
 meRouter.get('/sessions', async (req, res) => {
+  const login = await User.findById(req.user!._id).select('+passwordHash +googleId');
   const rows = await Session.find({ userId: req.user!._id }).sort({ lastUsedAt: -1 });
-  res.json({ items: rows.map((s) => ({ id: String(s._id), userAgent: s.userAgent, lastUsedAt: s.lastUsedAt, current: s._id.equals(req.sessionId) })) });
+  res.json({ hasPassword: Boolean(login?.passwordHash), google: Boolean(login?.googleId), items: rows.map((s) => ({ id: String(s._id), userAgent: s.userAgent, lastUsedAt: s.lastUsedAt, current: s._id.equals(req.sessionId) })) });
+});
+meRouter.delete('/google', async (req, res) => {
+  const user = (await User.findById(req.user!._id).select('+passwordHash +googleId'))!;
+  if (!user.passwordHash) throw new HttpError(409, 'Add a password first, so that you can still log in.');
+  await User.updateOne({ _id: user._id }, { $unset: { googleId: 1 } });
+  void securityNotice(user, 'Google can no longer be used to log in.');
+  res.json({ ok: true });
 });
 meRouter.delete('/sessions', async (req, res) => {
   await Session.deleteMany({ userId: req.user!._id, _id: { $ne: req.sessionId } });

@@ -3,6 +3,7 @@ import { ArrowLeft, DownloadCloud, Flag, Layers, List, LocateFixed, Map as MapIc
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { categoryLabel, reportCategoryLabel } from '../../../../shared/taxonomy.ts';
+import { AreaStatus } from '../../components/AreaStatus.tsx';
 import { Directions } from '../../components/Directions.tsx';
 import { Filters, filtersFrom } from '../../components/Filters.tsx';
 import { MapLegend, MapView, type Focus, type View } from '../../components/MapView.tsx';
@@ -10,9 +11,10 @@ import { ReportDialog, ReviewDialog } from '../../components/ReportForm.tsx';
 import { FeatureChecklist, Gallery, MarkerTag, Rating, ReportTag, SaveButton } from '../../components/place.tsx';
 import { SearchBox } from '../../components/SearchBox.tsx';
 import { Button, DemoTag, Empty, Load, Notice, Segmented, Skeletons, useToast } from '../../components/ui.tsx';
-import { api, qs, refresh, useApi, useConfig } from '../../lib/api.ts';
+import { api, qs, useApi, useConfig } from '../../lib/api.ts';
+import { useAreaPlaces } from '../../lib/area.ts';
 import { formatDate, formatDistance, locate, plural, useDebounced, useTitle } from '../../lib/format.ts';
-import type { GeoHit, Place, PlaceDetail, Route } from '../../lib/types.ts';
+import type { GeoHit, MapPlace, PlaceDetail, Route, Understood } from '../../lib/types.ts';
 
 const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => { const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos(((a.lat + b.lat) / 2) * r), y = (b.lat - a.lat) * r; return Math.hypot(x, y) * 6371; };
 
@@ -24,30 +26,26 @@ export default function MapPage() {
 
 function MapApp({ start }: { start: { city: string; lat: number; lng: number } }) {
   const [params, setParams] = useSearchParams(), toast = useToast(), filters = filtersFrom(params), placeId = params.get('place');
-  const [view, setView] = useState<View>(), [focus, setFocus] = useState<Focus | null>(null), [me, setMe] = useState<{ lat: number; lng: number } | null>(null), [route, setRoute] = useState<Route | null>(null), [mobile, setMobile] = useState<'map' | 'list'>('map'), [legend, setLegend] = useState(false), [loading, setLoading] = useState(false), [note, setNote] = useState(params.has('report') ? 'Choose the place, then select Report an issue' : '');
+  const [view, setView] = useState<View>(), [focus, setFocus] = useState<Focus | null>(null), [me, setMe] = useState<{ lat: number; lng: number } | null>(null), [route, setRoute] = useState<Route | null>(null), [mobile, setMobile] = useState<'map' | 'list'>('map'), [legend, setLegend] = useState(false), [area, setArea] = useState<Pick<GeoHit, 'name' | 'lat' | 'lng' | 'bbox'> | null>(null), progress = useAreaPlaces(area), loading = progress.state === 'loading', [note, setNote] = useState(params.has('report') ? 'Choose the place, then select Report an issue' : '');
   const n = useRef(0), panel = useRef<HTMLDivElement>(null);
   const fly = (f: Omit<Focus, 'key'>) => setFocus({ ...f, key: ++n.current });
   const patch = (next: Record<string, unknown>) => setParams((p) => qs({ ...Object.fromEntries(p), ...next }).slice(1), { replace: next.place === undefined });
   const bbox = useDebounced(view?.bounds.map((x) => x.toFixed(4)).join(','), 250);
-  const markers = useApi<{ total: number; items: Place[] }>(bbox ? `/locations/markers${qs({ bbox, ...filters })}` : null, { keep: true });
+  const markers = useApi<{ total: number; items: MapPlace[] }>(bbox ? `/locations/markers${qs({ bbox, ...filters })}` : null, { keep: true });
   const detail = useApi<PlaceDetail>(placeId ? `/locations/${placeId}` : null);
 
   const goTo = async (q: string) => {
     setNote(`Looking for ${q}`);
-    try { const { items } = await api<{ items: GeoHit[] }>(`/geo/search${qs({ q })}`); if (!items[0]) { setNote(''); return toast(`We could not find "${q}".`, 'error'); } fly({ ...items[0] }); setNote(`Showing ${items[0].name}`); } catch (e) { setNote(''); toast((e as Error).message, 'error'); }
+    try { const u = await api<Understood>(`/geo/understand${qs({ q })}`), hit = u.area ?? (await api<{ items: GeoHit[] }>(`/geo/search${qs({ q })}`)).items[0];
+      if (!hit) { setNote(''); return toast(`We could not find "${q}".`, 'error'); }
+      fly({ ...hit }); setNote(''); if (u.area) setArea(u.area); if (u.category) patch({ category: u.category });
+     } catch (e) { setNote(''); toast((e as Error).message, 'error'); }
   };
   useEffect(() => { const area = params.get('area'); if (area) { void goTo(area); patch({ area: undefined }); } }, [params.get('area')]); // eslint-disable-line
   useEffect(() => { if (detail.data && detail.data.id === placeId) { fly({ lat: detail.data.lat, lng: detail.data.lng, zoom: 17 }); panel.current?.scrollTo({ top: 0 }); } setRoute(null); }, [detail.data?.id, placeId]); // eslint-disable-line
 
   const select = (id: string | null) => { patch({ place: id ?? '', directions: undefined }); if (id) setMobile('list'); };
-  const load = async () => {
-    // One request covers about 10 km, so a wider view zooms in to its centre first.
-    const { center: c, bounds: [w, s, e, n] } = view!, x = Math.min((e - w) / 2, 0.05), y = Math.min((n - s) / 2, 0.05);
-    if (view!.zoom < 13) fly({ ...c, zoom: 14 });
-    setLoading(true); setNote('Loading places from OpenStreetMap. This can take up to a minute.');
-    try { const r = await api<{ imported: number; cached: boolean }>('/locations/import-area', { body: { bbox: [c.lng - x, c.lat - y, c.lng + x, c.lat + y] } }); setNote(r.cached ? 'This area is already up to date.' : `Loaded ${plural(r.imported, 'place')}.`); await refresh('/locations', '/stats'); } catch (e) { setNote((e as Error).message); }
-    setLoading(false);
-  };
+  const load = () => { const { center, bounds } = view!; setNote(''); setArea({ name: 'this area', ...center, bbox: bounds }); };
   const near = async () => { try { const p = await locate(); setMe(p); fly({ ...p, zoom: 15 }); } catch (e) { toast((e as Error).message, 'error'); } };
   const from = me ?? view?.center ?? start;
   const items = [...(markers.data?.items ?? [])].sort((a, b) => km(from, a) - km(from, b));
@@ -65,9 +63,10 @@ function MapApp({ start }: { start: { city: string; lat: number; lng: number } }
             <motion.div key="list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }} className="grid gap-4 p-5">
               <SearchBox onPick={(p) => { if (p.type === 'place') select(p.id); else if (p.type === 'category') patch({ category: p.key }); else if (p.type === 'feature') patch({ features: [...new Set([...filters.features, p.key])] }); else if (p.q) void goTo(p.q); }} />
               <Filters value={filters} onChange={(f) => patch({ ...f })} />
+              {area && <AreaStatus name={area.name} progress={progress} />}
               <div role="status"><h2 className="text-lg">{markers.data ? `${plural(markers.data.total, 'place')} on this map` : 'Loading places'}</h2></div>
               {markers.data && markers.data.total > items.length && <p className="text-sm text-muted">Showing the {items.length} with the most information. Zoom in for the rest.</p>}
-              {markers.data && !items.length && <Empty title="No places here yet">Choose "Load this area" to bring in places from OpenStreetMap, or clear the filters.</Empty>}
+              {markers.data && !items.length && !loading && <Empty title="No places here yet">Choose "Load this area" to bring in places from OpenStreetMap, or clear the filters.</Empty>}
               <ul className="grid gap-2">{items.slice(0, 60).map((p) => <li key={p.id}><button onClick={() => select(p.id)} className="card w-full p-4 text-left transition-colors hover:border-navy hover:bg-teal-soft"><span className="flex items-baseline justify-between gap-3"><span className="font-bold text-navy">{p.name}</span><span className="shrink-0 text-sm text-muted">{formatDistance(km(from, p) * 1000)}</span></span><span className="mb-2 block text-sm text-muted">{categoryLabel(p.category)}{p.address && `, ${p.address}`}</span><span className="flex flex-wrap gap-2"><MarkerTag status={p.markerStatus} />{p.isDemo && <DemoTag />}</span></button></li>)}</ul>
               {items.length > 60 && <p className="text-sm text-muted">The closest 60 are listed. Zoom in, or see <Link className="link" to={`/explore${qs({ ...filters })}`}>all places as a list</Link>.</p>}
             </motion.div>

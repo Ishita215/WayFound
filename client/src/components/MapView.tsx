@@ -2,7 +2,7 @@ import L from 'leaflet';
 import { useEffect, useRef } from 'react';
 import { MARKER_LABELS, categoryLabel, type MarkerStatus } from '../../../shared/taxonomy.ts';
 import { useSession } from '../lib/session.tsx';
-import type { Place } from '../lib/types.ts';
+import type { MapPlace } from '../lib/types.ts';
 
 const svg = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const GLYPH: Record<MarkerStatus, string> = {
@@ -14,7 +14,7 @@ export interface View { bounds: Bounds; zoom: number; center: { lat: number; lng
 export interface Focus { lat: number; lng: number; zoom?: number; bbox?: Bounds; key: string | number }
 
 interface Props {
-  places?: Place[]; selectedId?: string | null; onSelect?: (id: string) => void; onView?: (v: View) => void; center: { lat: number; lng: number }; zoom?: number; focus?: Focus | null;
+  places?: MapPlace[]; selectedId?: string | null; onSelect?: (id: string) => void; onView?: (v: View) => void; center: { lat: number; lng: number }; zoom?: number; focus?: Focus | null;
   user?: { lat: number; lng: number } | null; route?: [number, number][] | null; pin?: { lat: number; lng: number } | null; onPick?: (p: { lat: number; lng: number }) => void; className?: string; label: string; scrollZoom?: boolean;
 }
 
@@ -29,8 +29,10 @@ export function MapView({ places = [], selectedId, onSelect, onView, center, zoo
   /** Groups markers on a 56px grid, then joins groups whose centres are still too close to tap apart. Redrawn on zoom; unchanged markers stay in place so focus is kept. */
   const draw = () => {
     const m = map.current, { places: ps, selectedId: sel } = latest.current;
-    const cells = new Map<string, Place[]>();
+    const cells = new Map<string, MapPlace[]>(), seen = m.getBounds().pad(0.3);
     for (const p of ps) {
+      // A whole city can be thousands of places, so only draw the part being looked at.
+      if (p.id !== sel && !seen.contains([p.lat, p.lng])) continue;
       const pt = m.project([p.lat, p.lng]);
       const key = p.id === sel || m.getZoom() >= 18 ? `one:${p.id}` : `${Math.floor(pt.x / 56)}:${Math.floor(pt.y / 56)}`;
       cells.get(key)?.push(p) ?? cells.set(key, [p]);
@@ -77,8 +79,7 @@ export function MapView({ places = [], selectedId, onSelect, onView, center, zoo
     pins.current = L.layerGroup().addTo(m);
     extra.current = L.layerGroup().addTo(m);
     const report = () => { const b = m.getBounds(), c = m.getCenter(); latest.current.onView?.({ bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], zoom: m.getZoom(), center: { lat: c.lat, lng: c.lng } }); };
-    m.on('zoomend', draw);
-    m.on('moveend', report);
+    m.on('moveend', () => { draw(); report(); });
     m.on('click', (e) => latest.current.onPick?.({ lat: e.latlng.lat, lng: e.latlng.lng }));
     const size = new ResizeObserver(() => m.invalidateSize({ animate: false }));
     size.observe(el.current!);

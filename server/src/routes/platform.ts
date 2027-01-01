@@ -4,9 +4,10 @@ import { aiStatus } from '../ai/provider.ts';
 import { cloudinaryEnabled, config, googleEnabled } from '../config.ts';
 import { parse } from '../lib/http.ts';
 import { email, lat, lng, text } from '../lib/zod.ts';
-import { mailLimiter, osmLimiter } from '../middleware/security.ts';
+import { areaLimiter, mailLimiter, osmLimiter } from '../middleware/security.ts';
 import { ContactMessage, Location, Post, Report, Review } from '../models/index.ts';
 import { geocode, route } from '../services/geo.ts';
+import { understand } from '../services/understand.ts';
 import { mailConfigured } from '../services/mail.ts';
 
 export const platformRouter = Router();
@@ -29,6 +30,11 @@ platformRouter.get('/stats', async (_req, res) => {
 platformRouter.get('/geo/search', osmLimiter, async (req, res) => {
   const { q } = parse(z.object({ q: z.string().trim().min(2, 'Type at least two characters.').max(120) }), req.query);
   res.json({ items: await geocode(q) });
+});
+/** Turns what someone typed into an area, a type of place and the remaining words. */
+platformRouter.get('/geo/understand', areaLimiter, async (req, res) => {
+  const { q } = parse(z.object({ q: z.string().trim().min(1).max(120) }), req.query);
+  res.json(await understand(q));
 });
 platformRouter.get('/geo/route', osmLimiter, async (req, res) => {
   const q = parse(z.object({ fromLat: lat, fromLng: lng, toLat: lat, toLng: lng }), req.query);

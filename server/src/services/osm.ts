@@ -11,15 +11,15 @@ export type Bbox = [west: number, south: number, east: number, north: number];
 export function categoryFromTags(t: Tags): CategoryKey {
   const a = t.amenity;
   if (a === 'restaurant' || a === 'fast_food' || a === 'food_court') return 'restaurant';
-  if (a === 'cafe') return 'cafe';
-  if (a === 'hospital' || a === 'clinic') return 'hospital';
+  if (a === 'cafe' || a === 'ice_cream') return 'cafe';
+  if (a === 'hospital' || a === 'clinic' || a === 'doctors' || a === 'dentist') return 'hospital';
   if (t.railway || t.public_transport || a === 'bus_station') return 'transport';
-  if (t.shop) return 'shopping';
+  if (t.shop || a === 'marketplace') return 'shopping';
   if (t.leisure === 'park' || t.leisure === 'garden') return 'park';
   if (a === 'university' || a === 'college' || a === 'school' || a === 'library') return 'education';
   if (t.tourism === 'hotel') return 'hotel';
-  if (t.tourism || a === 'cinema' || a === 'theatre') return 'culture';
-  if (a === 'bank' || a === 'post_office' || a === 'townhall' || a === 'pharmacy') return 'public_service';
+  if (t.tourism || a === 'cinema' || a === 'theatre' || a === 'arts_centre' || t.leisure) return 'culture';
+  if (a === 'bank' || a === 'post_office' || a === 'townhall' || a === 'pharmacy' || a === 'police' || a === 'courthouse' || a === 'community_centre' || a === 'toilets') return 'public_service';
   return 'other';
 }
 
@@ -80,34 +80,56 @@ function cellsFor([w, s, e, n]: Bbox) {
   return cells;
 }
 
-/** Imports named places from OpenStreetMap for an area. Cells already fetched this week are skipped. */
-export async function importArea(bbox: Bbox) {
-  const cells = cellsFor(bbox);
-  if (cells.length > 9) throw new HttpError(422, 'Zoom in further to load places for this area.');
-  const done = new Set((await AreaImport.find({ cell: { $in: cells.map((c) => c.id) }, expiresAt: { $gt: new Date() } })).map((c) => c.cell));
-  const todo = cells.filter((c) => !done.has(c.id));
-  if (!todo.length) return { imported: 0, cached: true };
+// Raise this when the query below changes, so areas loaded with the old one are loaded again.
+const EDITION = 2;
+const REACH = 0.35;
+const loading = new Map<string, Promise<number>>();
+const slots: Promise<unknown>[] = [Promise.resolve(), Promise.resolve()];
+let turn = 0;
 
-  const w = Math.min(...todo.map((c) => c.bbox[0])), s = Math.min(...todo.map((c) => c.bbox[1]));
-  const e = Math.max(...todo.map((c) => c.bbox[2])), n = Math.max(...todo.map((c) => c.bbox[3]));
-  const box = [s, w, n, e].map((v) => v.toFixed(5)).join(',');
-  const query = `[out:json][timeout:40][bbox:${box}];(
-    nwr[name][wheelchair][~"^(amenity|shop|tourism|leisure|railway|public_transport)$"~"."];
-    nwr[name]["toilets:wheelchair"][~"^(amenity|shop|tourism|leisure|railway)$"~"."];
-    nwr[name][amenity~"^(hospital|university|bus_station)$"];
-    nwr[name][railway=station];
-    nwr[name][shop=mall];
-    nwr[name][tourism=museum];
-  );out tags center meta 500;(nwr[name][amenity~"^(restaurant|cafe)$"];way[name][leisure=park];);out tags center meta 150;`;
-  const data = await getJson(config.OVERPASS_URL, {
-    method: 'POST', body: new URLSearchParams({ data: query }),
-  }, 45_000);
+/** The public Overpass server allows two requests at a time for the whole application. */
+function inSlot<T>(fn: () => Promise<T>): Promise<T> {
+  const i = (turn = 1 - turn);
+  const run = slots[i].then(fn, fn);
+  slots[i] = run.catch(() => {});
+  return run;
+}
 
-  const imported = await saveElements(data.elements ?? []);
-  await AreaImport.bulkWrite(todo.map((c) => ({
-    updateOne: { filter: { cell: c.id }, update: { $set: { count: imported, expiresAt: new Date(Date.now() + 7 * DAY) } }, upsert: true },
-  })));
-  return { imported, cached: false };
+async function importCell(c: { id: string; bbox: Bbox }) {
+  const [w, s, e, n] = c.bbox;
+  const query = `[out:json][timeout:40][bbox:${[s, w, n, e].map((v) => v.toFixed(5)).join(',')}];(
+    nwr[name][amenity~"^(restaurant|fast_food|food_court|cafe|bar|pub|ice_cream|hospital|clinic|doctors|dentist|pharmacy|bank|post_office|townhall|library|school|college|university|cinema|theatre|arts_centre|community_centre|bus_station|police|courthouse|place_of_worship|marketplace|toilets)$"];
+    nwr[name][shop];
+    nwr[name][tourism];
+    nwr[name][leisure~"^(park|garden|sports_centre|stadium|fitness_centre|swimming_pool)$"];
+    nwr[name][railway~"^(station|halt)$"];
+    nwr[name][public_transport=station];
+    nwr[name][wheelchair][~"^(amenity|leisure|railway|public_transport)$"~"."];
+  );out tags center meta 6000;`;
+  const data = await getJson(config.OVERPASS_URL, { method: 'POST', body: new URLSearchParams({ data: query }) }, 45_000);
+  // Overpass reports a query that ran out of time as a success with a remark.
+  if (data.remark) throw new HttpError(502, 'The map service is busy. Please try again shortly.');
+  const count = await saveElements(data.elements ?? []);
+  await AreaImport.updateOne({ cell: c.id }, { $set: { count, expiresAt: new Date(Date.now() + 7 * DAY) } }, { upsert: true });
+  return count;
+}
+
+/**
+ * Loads the nearest missing part of an area from OpenStreetMap and says how much is done. Parts are about 5 km wide and
+ * are kept for a week. Call it again until `done` equals `total`. Very large areas are limited to about 35 km around the centre.
+ */
+export async function loadArea([w, s, e, n]: Bbox, centre = { lat: (s + n) / 2, lng: (w + e) / 2 }) {
+  const { lat, lng } = centre;
+  const near = ([x0, y0, x1, y1]: Bbox) => Math.hypot((x0 + x1) / 2 - lng, (y0 + y1) / 2 - lat);
+  const cells = cellsFor([Math.max(w, lng - REACH), Math.max(s, lat - REACH), Math.min(e, lng + REACH), Math.min(n, lat + REACH)])
+    .map((c) => ({ ...c, id: `${EDITION}/${c.id}` })).sort((a, b) => near(a.bbox) - near(b.bbox));
+  const done = new Set((await AreaImport.find({ cell: { $in: cells.map((c) => c.id) }, expiresAt: { $gt: new Date() } }).select('cell').lean()).map((c) => c.cell));
+  const next = cells.find((c) => !done.has(c.id));
+  if (!next) return { imported: 0, done: cells.length, total: cells.length };
+  // Two people searching for the same city share one request.
+  let job = loading.get(next.id);
+  if (!job) loading.set(next.id, job = inSlot(() => importCell(next)).finally(() => loading.delete(next.id)));
+  return { imported: await job, done: done.size + 1, total: cells.length };
 }
 
 export async function saveElements(elements: any[]) {

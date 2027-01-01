@@ -2,12 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { CATEGORY_KEYS, FEATURE_KEYS, type ReportStatus } from '../../../shared/taxonomy.ts';
 import { HttpError, notFound, paged, paging, parse } from '../lib/http.ts';
-import { jsonField, objectId, optionalText, text } from '../lib/zod.ts';
+import { jsonField, lat, lng, objectId, optionalText, text } from '../lib/zod.ts';
 import { requireVerified } from '../middleware/auth.ts';
-import { osmLimiter, writeLimiter } from '../middleware/security.ts';
+import { areaLimiter, writeLimiter } from '../middleware/security.ts';
 import { Business, Location, LocationView, Report, Review } from '../models/index.ts';
 import { storeImages, upload } from '../services/media.ts';
-import { importArea } from '../services/osm.ts';
+import { loadArea } from '../services/osm.ts';
 import { recommend, refreshRating, searchPlaces, searchSchema, toCard } from '../services/places.ts';
 import { refreshReputation } from '../services/platform.ts';
 
@@ -18,8 +18,8 @@ locationsRouter.get('/', async (req, res) => void res.json(await searchPlaces(pa
 
 /** Small payload for map markers. */
 locationsRouter.get('/markers', async (req, res) => {
-  const r = await searchPlaces({ ...parse(searchSchema.omit({ limit: true, page: true }), req.query), limit: 500, sort: 'information' });
-  res.json({ total: r.total, items: r.items });
+  const r = await searchPlaces({ ...parse(searchSchema.omit({ limit: true, page: true }), req.query), limit: 5000, sort: 'information' });
+  res.json({ total: r.total, items: r.items.map(({ id, name, category, address, city, lat, lng, markerStatus, isDemo }) => ({ id, name, category, address, city, lat, lng, markerStatus, isDemo })) });
 });
 
 locationsRouter.get('/recommended', async (req, res) => {
@@ -29,10 +29,12 @@ locationsRouter.get('/recommended', async (req, res) => {
   res.json({ items: u ? await recommend(u.accessibilityPreferences?.requirements ?? [], near, 12) : [] });
 });
 
-locationsRouter.post('/import-area', osmLimiter, async (req, res) => {
-  const { bbox } = parse(z.object({ bbox: z.tuple([z.number().min(-180).max(180), z.number().min(-85).max(85), z.number().min(-180).max(180), z.number().min(-85).max(85)]) }), req.body);
+/** Loads one missing part of an area. The website calls it until everything is there. */
+locationsRouter.post('/load-area', areaLimiter, async (req, res) => {
+  const body = parse(z.object({ bbox: z.tuple([lng, lat, lng, lat]), lat: lat.optional(), lng: lng.optional() }), req.body);
+  const { bbox } = body;
   if (bbox[0] >= bbox[2] || bbox[1] >= bbox[3]) throw new HttpError(422, 'That map area is not valid.');
-  res.json(await importArea(bbox));
+  res.json(await loadArea(bbox, body.lat !== undefined && body.lng !== undefined ? { lat: body.lat, lng: body.lng } : undefined));
 });
 
 locationsRouter.get('/:id', async (req, res) => {

@@ -256,3 +256,22 @@ test('the assistant answers by voice, opens pages and never submits a report', a
   await expect(page.getByRole('log').getByRole('link', { name: 'Harbour Kitchen' })).toBeVisible();
   await page.request.patch('/api/me/preferences', { headers: { origin: BASE }, data: { accessibilityPreferences: { display: { highContrast: false } } } });
 });
+
+test('Google login leaves for Google safely, and a cancelled login is explained', async ({ page }) => {
+  let asked = new URL('http://none');
+  // Our redirect is caught before it leaves, so the test never contacts Google.
+  await page.route('**/api/auth/google', async (r) => {
+    const out = await r.fetch({ maxRedirects: 0 });
+    asked = new URL(out.headers().location);
+    await r.fulfill({ status: 302, headers: { 'set-cookie': out.headers()['set-cookie'], location: `${BASE}/api/auth/google/callback?error=access_denied&state=${asked.searchParams.get('state')}` } });
+  });
+  await page.goto('/register');
+  await expect(page.getByRole('link', { name: 'Continue with Google' })).toBeVisible();
+  await page.goto('/login');
+  await page.getByRole('link', { name: 'Continue with Google' }).click();
+  await expect(page.getByText('You closed the Google window before finishing.')).toBeVisible();
+  expect(asked.origin).toBe('https://accounts.google.com');
+  expect(Object.fromEntries(asked.searchParams)).toMatchObject({ redirect_uri: `${BASE}/api/auth/google/callback`, response_type: 'code', code_challenge_method: 'S256' });
+  expect(asked.searchParams.get('state')!.length).toBeGreaterThan(30);
+  expect(asked.search).not.toContain('secret');
+});

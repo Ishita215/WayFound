@@ -3,7 +3,7 @@ import bcrypt from 'bcrypt';
 import mongoose from 'mongoose';
 import { config, isProd } from '../config.ts';
 import { Business, Location, Post, Report, Review, User } from '../models/index.ts';
-import { importArea } from '../services/osm.ts';
+import { loadArea } from '../services/osm.ts';
 import { refreshBarriers, refreshRating } from '../services/places.ts';
 
 if (isProd) { console.error('The seed creates demo accounts and does not run in production.'); process.exit(1); }
@@ -14,8 +14,9 @@ const { DEFAULT_LAT: lat, DEFAULT_LNG: lng, DEFAULT_CITY: city } = config;
 if (process.argv.includes('--offline')) console.log('Skipping OpenStreetMap.');
 else {
   try {
-    const r = await importArea([lng - 0.04, lat - 0.04, lng + 0.04, lat + 0.04]);
-    console.log(r.cached ? `Places around ${city} are already loaded.` : `Loaded ${r.imported} places around ${city} from OpenStreetMap.`);
+    let r, n = 0;
+    do { r = await loadArea([lng - 0.04, lat - 0.04, lng + 0.04, lat + 0.04]); n += r.imported; } while (r.done < r.total);
+    console.log(n ? `Loaded ${n} places around ${city} from OpenStreetMap.` : `Places around ${city} are already loaded.`);
   } catch { console.warn('OpenStreetMap did not answer. Run the seed again later, or load places from the map.'); }
 }
 

@@ -1,11 +1,23 @@
 import mongoose, { Schema, type HydratedDocument, type InferSchemaType, type Types } from 'mongoose';
 import {
   CATEGORY_KEYS, FEATURE_KEYS, FEATURE_SOURCES, FEATURE_STATUSES, IMPACTS, MARKER_STATUSES, POST_CATEGORY_KEYS,
-  DISABILITY_KEYS, REPORT_CATEGORY_KEYS, REPORT_STATUSES, REQUIREMENT_KEYS, SEVERITIES,
+  REPORT_CATEGORY_KEYS, REPORT_STATUSES, SEVERITIES,
 } from '../../../shared/taxonomy.ts';
+
+import { open, seal } from '../lib/vault.ts';
 
 const ref = (name: string, required = false) => ({ type: Schema.Types.ObjectId, ref: name, required });
 const image = new Schema({ url: { type: String, required: true }, alt: { type: String, default: '' } }, { _id: false });
+
+/** Every private detail is encrypted in the database and readable only through the model. Checked by zod, never queried. */
+export const SEALED_PATHS: string[] = [];
+const sealed = <T>(path: string, type: T) => {
+  SEALED_PATHS.push(path);
+  return {
+    type: String, set: (v: unknown) => (v == null ? undefined : seal(v, path)),
+    get: (v: string | null | undefined) => (v == null ? (Array.isArray(type) ? [] : undefined) : open(v, path)),
+  } as unknown as { type: T };
+};
 
 /* ---------- Users and sessions ---------- */
 const userSchema = new Schema({
@@ -19,16 +31,17 @@ const userSchema = new Schema({
   emailVerified: { type: Boolean, default: false },
   profileImage: String,
   profile: {
-    dateOfBirth: String, gender: String, pronouns: String, bio: String, phone: String, city: String, country: String, languages: [String],
+    dateOfBirth: sealed('profile.dateOfBirth', String), gender: sealed('profile.gender', String), pronouns: sealed('profile.pronouns', String), bio: sealed('profile.bio', String),
+    phone: sealed('profile.phone', String), city: sealed('profile.city', String), country: sealed('profile.country', String), languages: sealed('profile.languages', [String]),
     preferredContact: { type: String, enum: ['email', 'phone', 'text'], default: 'email' },
-    mobilityAids: [String],
-    emergencyContact: { name: String, relationship: String, phone: String },
+    mobilityAids: sealed('profile.mobilityAids', [String]),
+    emergencyContact: { name: sealed('profile.emergencyContact.name', String), relationship: sealed('profile.emergencyContact.relationship', String), phone: sealed('profile.emergencyContact.phone', String) },
     showContributions: { type: Boolean, default: true },
   },
   // Private. Never returned for anyone but the owner.
   accessibilityPreferences: {
-    requirements: [{ type: String, enum: REQUIREMENT_KEYS }],
-    disabilities: [{ type: String, enum: DISABILITY_KEYS }], ownWords: String, helpNotes: String,
+    requirements: sealed('accessibilityPreferences.requirements', [String]), disabilities: sealed('accessibilityPreferences.disabilities', [String]),
+    ownWords: sealed('accessibilityPreferences.ownWords', String), helpNotes: sealed('accessibilityPreferences.helpNotes', String),
     shareWithAssistant: { type: Boolean, default: false },
     display: {
       textSize: { type: String, enum: ['default', 'large', 'larger'], default: 'default' },
@@ -38,7 +51,7 @@ const userSchema = new Schema({
       strongFocus: { type: Boolean, default: false },
     },
   },
-  locationPreferences: { city: String, lat: Number, lng: Number, radiusKm: { type: Number, default: 10 } },
+  locationPreferences: { city: sealed('locationPreferences.city', String), lat: sealed('locationPreferences.lat', Number), lng: sealed('locationPreferences.lng', Number), radiusKm: { type: Number, default: 10 } },
   notificationSettings: {
     email: { type: Boolean, default: true },
     reports: { type: Boolean, default: true },
@@ -67,6 +80,11 @@ const tokenSchema = new Schema({
   tokenHash: { type: String, required: true, unique: true },
   expiresAt: { type: Date, required: true, index: { expireAfterSeconds: 0 } },
 }, { timestamps: true });
+
+const loginAttemptSchema = new Schema({
+  key: { type: String, required: true, unique: true }, count: { type: Number, default: 0 },
+  expiresAt: { type: Date, required: true, index: { expireAfterSeconds: 0 } },
+});
 
 /* ---------- Places ---------- */
 const featureSchema = new Schema({
@@ -223,6 +241,7 @@ auditSchema.index({ createdAt: -1 });
 export const User = mongoose.model('User', userSchema);
 export const Session = mongoose.model('Session', sessionSchema);
 export const Token = mongoose.model('Token', tokenSchema);
+export const LoginAttempt = mongoose.model('LoginAttempt', loginAttemptSchema);
 export const Location = mongoose.model('Location', locationSchema);
 export const AreaImport = mongoose.model('AreaImport', areaImportSchema);
 export const LocationView = mongoose.model('LocationView', viewSchema);

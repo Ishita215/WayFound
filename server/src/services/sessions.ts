@@ -9,6 +9,9 @@ export const newToken = () => randomBytes(32).toString('base64url');
 export const cookieBase = { httpOnly: true, secure: secureCookies, sameSite: 'lax', path: '/' } as const;
 
 export async function startSession(req: Request, res: Response, userId: Id) {
+  // Logging in always starts afresh, and the session this browser had before ends.
+  const before = req.cookies?.[COOKIE];
+  if (typeof before === 'string' && before) await Session.deleteOne({ tokenHash: hashToken(before) });
   const token = newToken();
   const maxAge = config.SESSION_DAYS * 86_400_000;
   await Session.create({

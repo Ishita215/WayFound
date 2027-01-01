@@ -16,8 +16,15 @@ const Frame = ({ title, children, lead }: { title: string; lead?: ReactNode; chi
   return <div className="wrap grid gap-10 py-12 lg:grid-cols-2"><div className="w-full max-w-lg"><h1 className="text-4xl font-extrabold">{title}</h1>{lead && <div className="mt-2 text-lg text-muted">{lead}</div>}<div className="mt-8 grid gap-6">{children}</div></div>
     <div aria-hidden className="hidden overflow-hidden rounded-3xl bg-teal-soft lg:block"><img src="/frames/149.webp" alt="" className="h-full max-h-[40rem] w-full object-cover" /></div></div>;
 };
-const Google = () => (useConfig()?.google ? <><a href="/api/auth/google" className="btn btn-outline">Continue with Google</a><p className="text-center text-muted">or use your email</p></> : null);
-const GOOGLE_ERRORS: Record<string, string> = { google_unavailable: 'Google login is not set up on this website.', google_failed: 'Google login did not finish. Please try again.', google_unverified: 'Google has not verified that email address.', suspended: 'This account is suspended. Contact us if you think this is a mistake.' };
+const GoogleMark = () => <svg viewBox="0 0 48 48" className="size-5" aria-hidden><path fill="#EA4335" d="M24 9.5c3.5 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z" /><path fill="#4285F4" d="M47 24.600c0-1.600-.2-3.100-.4-4.600H24v9h12.900c-.6 3-2.200 5.500-4.800 7.200l7.700 6C44.400 38 47 32 47 24.600z" /><path fill="#FBBC05" d="M10.500 28.600A14.500 14.500 0 0 1 9.800 24c0-1.600.3-3.100.8-4.600l-8-6.200A24 24 0 0 0 0 24c0 3.900.9 7.500 2.600 10.800l7.900-6.200z" /><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.200C6.500 42.600 14.600 48 24 48z" /></svg>;
+const Or = () => <div className="flex items-center gap-4 text-muted"><span className="h-px flex-1 bg-line" />or use your email<span className="h-px flex-1 bg-line" /></div>;
+/** Shown only when Google login really works. While developing, a note explains why it is missing. */
+const Google = () => {
+  const config = useConfig();
+  if (config?.google) return <><a href="/api/auth/google" className="btn btn-outline min-h-13 text-base"><GoogleMark />Continue with Google</a><Or /></>;
+  return config && import.meta.env.DEV ? <Notice title="Google login needs its keys">Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to server/.env. The steps are in README.md. Visitors to the finished website never see this note.</Notice> : null;
+};
+const GOOGLE_ERRORS: Record<string, string> = { google_unavailable: 'Google login is not set up on this website.', google_cancelled: 'You closed the Google window before finishing. Try again, or use your email.', google_other: 'This email is already connected to a different Google account. Log in with your password, or choose the other account.', google_failed: 'Google login did not finish. Please try again.', google_unverified: 'Google has not verified that email address.', suspended: 'This account is suspended. Contact us if you think this is a mistake.' };
 
 export function Login() {
   const { user, setUser } = useSession(), here = useLocation(), navigate = useNavigate(), [params] = useSearchParams(), state = here.state as { from?: string; notice?: string } | null;

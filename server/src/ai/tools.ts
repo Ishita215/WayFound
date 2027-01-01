@@ -4,7 +4,8 @@ import {
 } from '../../../shared/taxonomy.ts';
 import { objectId } from '../lib/zod.ts';
 import { Location, Report, type UserDoc } from '../models/index.ts';
-import { geocode } from '../services/geo.ts';
+import { findArea } from '../services/geo.ts';
+import { loadArea } from '../services/osm.ts';
 import { cardFields, searchPlaces, toCard, type Card } from '../services/places.ts';
 import { tool } from './provider.ts';
 
@@ -51,9 +52,11 @@ export async function findPlaces(ctx: Context, input: FindInput) {
   let where: { lat?: number; lng?: number; radius?: number; bbox?: string } = {};
   let area: string | null = null;
   if (input.area) {
-    const [hit] = await geocode(input.area).catch(() => []);
+    const hit = await findArea(input.area).catch(() => null);
     if (!hit) return { error: `The area "${input.area}" was not found.`, results: [] as Card[], total: 0 };
     area = hit.name;
+    // The first question about a city loads its centre. If the map service is busy, answer with what is stored.
+    await loadArea([hit.lng - 0.01, hit.lat - 0.01, hit.lng + 0.01, hit.lat + 0.01], hit).catch(() => {});
     where = { bbox: hit.bbox.join(','), lat: hit.lat, lng: hit.lng, radius: 60 };
   } else if (input.near_user && ctx.near) where = { ...ctx.near, radius: 10 };
   const found = await searchPlaces({ q: input.query, category: input.categories, features: input.features, ...where, limit: input.limit ?? 5 });

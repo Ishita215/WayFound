@@ -54,7 +54,7 @@ beside `docker-compose.yml`. The website never contains a key.
 | Claude | `ANTHROPIC_API_KEY`, or a login (below) | The assistant follows built-in rules and says so. Photo description is off. |
 | Ollama | `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_VISION_MODEL` | As above |
 | Email | `SMTP_URL`, `MAIL_FROM` | In development, messages are written to `server/var/outbox`. In production nothing is sent, so **new members cannot confirm their address or contribute**. |
-| Google login | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The button is hidden |
+| Google login | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The button is hidden from visitors |
 | Cloudinary | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Photos are stored on the server's disk |
 | openrouteservice | `OPENROUTESERVICE_API_KEY` | Directions are ordinary walking routes, and the page warns about it |
 
@@ -69,6 +69,23 @@ After `ant auth login`, also set `AI_PROVIDER=anthropic`, because `auto` only lo
 safety filter declines a request.
 
 All settings are described in [server/.env.example](server/.env.example).
+
+### Google login
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project.
+2. Under **Google Auth Platform**, fill in the app name and contact email, and choose **External** users.
+3. Under **Clients**, create a client of type **Web application**.
+4. Add this **Authorised redirect URI**: `http://localhost:5180/api/auth/google/callback`. For the published website, add `<CLIENT_URL>/api/auth/google/callback` too.
+5. Put the client ID and secret in `server/.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then restart.
+
+While the Google project is in testing, only the test users you add there can log in. Publish it to let everyone in.
+
+### How accounts are protected
+
+- Private details (disability, needs, phone, birth date, area, emergency contact and the rest of the profile) are encrypted with AES-256-GCM before they reach the database. Names, email addresses, saved places and public posts are not.
+- The key is `DATA_KEY`. Production does not start without it. In development it is made in `server/var/data.key`. **If the key is lost, those details cannot be recovered**, so keep a copy in a password manager.
+- Passwords are stored as bcrypt hashes. Ten wrong passwords pause an account for 15 minutes.
+- `npm run backup` saves the database to `server/var/backups` and keeps the newest 14. Copy them to another machine, apart from the key. To restore: `mongorestore --uri="$MONGO_URI" --gzip --archive=<file>`. Run it daily, or use the automatic backups of a hosted database such as MongoDB Atlas.
 
 ## Commands
 

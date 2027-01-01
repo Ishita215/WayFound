@@ -21,6 +21,8 @@ const schema = z.object({
   EXTRA_ORIGINS: z.string().default(''),
   TRUST_PROXY: z.coerce.number().default(0),
   COOKIE_SECURE: optional,
+  DATA_KEY: optional,
+  DATA_KEYS_OLD: z.string().default(''),
   SESSION_DAYS: z.coerce.number().default(14),
   SERVE_CLIENT: bool,
   LOG_LEVEL: z.string().default('info'),

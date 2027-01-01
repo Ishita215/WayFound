@@ -33,7 +33,19 @@ function spaced<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-export interface GeoHit { name: string; label: string; lat: number; lng: number; bbox: [number, number, number, number] }
+export interface GeoHit { name: string; label: string; lat: number; lng: number; bbox: [number, number, number, number]; isArea: boolean; importance: number }
+
+/** A city, district or neighbourhood, or a station that gives its name to one. Shops and landmarks are not areas. */
+const isArea = (r: any) => (r.category === 'place' && !['house', 'houses', 'ocean', 'sea'].includes(r.type)) || (r.category === 'boundary' && r.type !== 'protected_area')
+  || (r.category === 'landuse' && ['residential', 'commercial', 'retail'].includes(r.type)) || (r.category === 'railway' && r.type === 'station');
+
+export async function findArea(q: string): Promise<GeoHit | null> {
+  const hit = (await geocode(q)).find((h) => h.isArea);
+  if (!hit) return null;
+  // Small areas are often stored as one point, so give them at least about 1 km in each direction.
+  const [w, s, e, n] = hit.bbox, pad = 0.01;
+  return { ...hit, bbox: [Math.min(w, hit.lng - pad), Math.min(s, hit.lat - pad), Math.max(e, hit.lng + pad), Math.max(n, hit.lat + pad)] };
+}
 
 export function geocode(q: string): Promise<GeoHit[]> {
   const key = q.trim().toLowerCase();
@@ -41,7 +53,7 @@ export function geocode(q: string): Promise<GeoHit[]> {
     const rows = await getJson(`${config.NOMINATIM_URL}/search?${new URLSearchParams({ q: key, format: 'jsonv2', limit: '5', 'accept-language': 'en' })}`);
     return rows.map((r: any) => {
       const [s, n, w, e] = r.boundingbox.map(Number);
-      return { name: r.name || r.display_name.split(',')[0], label: r.display_name, lat: Number(r.lat), lng: Number(r.lon), bbox: [w, s, e, n] };
+      return { name: r.name || r.display_name.split(',')[0], label: r.display_name, lat: Number(r.lat), lng: Number(r.lon), bbox: [w, s, e, n], isArea: isArea(r), importance: Number(r.importance) || 0 };
     });
   }));
 }
