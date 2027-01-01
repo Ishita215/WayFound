@@ -5,7 +5,7 @@ import { FrontNav } from '../../components/FrontNav.tsx';
 import { StoryCanvas } from '../../components/StoryCanvas.tsx';
 import { useTitle } from '../../lib/format.ts';
 
-const Line = () => <><b>Every</b>one deserves a <b><i>real</i></b> <span>welcome</span> in every <span><i>place.</i></span></>;
+const Line = () => <><b>You</b> matter <b><i>to us,</i></b> <span>today</span> and <span><i>always.</i></span></>;
 /** Each part holds still for one screen while the character turns, as in the original. */
 const Part = ({ children }: { children: React.ReactNode }) => <section className="h-[200vh]"><div className="sticky top-0 h-screen">{children}</div></section>;
 
@@ -20,21 +20,21 @@ export default function Home() {
         <section className="relative h-screen overflow-hidden">
           <div className={`front-loop ${paused ? 'paused' : ''}`}><h1><Line /></h1><p aria-hidden><Line /></p><p aria-hidden><Line /></p></div>
           <div className="front-intro">
-            <p className="text-[#5f5f5f]">Everyone tells you what is known about getting into a place, moving around it and using it, before you leave home.</p>
+            <p className="text-[#5f5f5f]">You were never asking for too much. The world was just not ready for you yet. We are here to change that, with you.</p>
             <p className="mt-3 flex items-center gap-3 font-medium">...Scroll to read
               <button onClick={() => setPaused(!paused)} className="front-pause relative z-20 grid size-8 place-items-center rounded-full border border-black bg-[#f1f1f1]" aria-label={paused ? 'Play the moving text' : 'Pause the moving text'}>{paused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}</button></p>
           </div>
         </section>
         <Part>
-          <div className="front-left"><p>Everyone / Why we exist</p><h2>Go out<br />Meet friends<br />Miss nothing</h2></div>
-          <div className="front-right"><h2>Know the way in<br />Find the lift<br />Trust the answer</h2><p>..Because nobody should have to guess</p></div>
+          <div className="front-left"><p>Everyone / To you</p><h2>You are seen<br />You are heard<br />You belong</h2></div>
+          <div className="front-right"><h2>Meet your friends<br />Say yes again<br />Take your time</h2><p>..We will help you find the way in</p></div>
         </Part>
         <Part>
-          <div className="front-left"><p>Everyone / How it works</p><h2>Look<br />before<br />you go</h2></div>
-          <div className="front-right"><p>Search for a place and see its entrances, lifts, washrooms and barriers. People report what they find, and reviewers check it. When nobody knows, we say so.</p></div>
+          <div className="front-left"><p>Everyone / We understand</p><h2>Never<br />a burden<br />Never alone</h2></div>
+          <div className="front-right"><p>The calls before you go. The worry at the door. The days it felt easier to stay home. You should not have to carry that alone, so people here share what they find. When nobody knows, we tell you honestly.</p></div>
         </Part>
         <Part>
-          <div className="front-right front-last"><p>Everyone / Our promise</p><h2>Access is<br />a right<br />not a<br />privilege</h2></div>
+          <div className="front-right front-last"><p>Everyone / Our promise</p><h2>This world<br />is yours<br />too</h2><p>..Access is a right, not a privilege</p></div>
         </Part>
         <div className="pointer-events-none absolute inset-0 z-[9]"><div className="sticky top-0 h-screen"><StoryCanvas section={story} /></div></div>
       </div>
