@@ -119,3 +119,13 @@ service, set `HTTP_USER_AGENT` to your own app name, and change the tile server.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the architecture and the reasons behind it. The original front page
 (`index.html`, `style.css`, `script.js` and its frames) is still in this folder, unchanged.
+
+### Searching by city or area
+
+Typing "Pune" or "cafes in Jaipur" shows every stored place inside that area, on a map and in a list. Missing parts are loaded from OpenStreetMap, from the centre outwards, four parts at a time, and kept for a week. The public Overpass server is shared, so the website sends one request at a time, loads at most `OVERPASS_DAILY_LIMIT` parts a day (100) and rests after a failure. To cover a whole country, load it from a file instead:
+
+1. Install [osmium-tool](https://osmcode.org/osmium-tool/) (`brew install osmium-tool`).
+2. Download the `.osm.pbf` file and the matching `.poly` border from [Geofabrik](https://download.geofabrik.de/).
+3. Run `npm run import-extract -- india-latest.osm.pbf india.poly India`.
+
+Inside that border the website no longer contacts the public server. Repeat the steps every month or so to pick up changes. What people added on this website is kept.

@@ -1,6 +1,8 @@
 import { featureLabel, type CategoryKey, type FeatureKey, type FeatureStatus } from '../../../shared/taxonomy.ts';
 import { config } from '../config.ts';
 import { HttpError } from '../lib/http.ts';
+import { wordsOf } from '../lib/words.ts';
+import mongoose from 'mongoose';
 import { AreaImport, Location } from '../models/index.ts';
 import { getJson } from './geo.ts';
 import { derive } from './places.ts';
@@ -84,34 +86,58 @@ function cellsFor([w, s, e, n]: Bbox) {
 const EDITION = 2;
 const REACH = 0.35;
 const loading = new Map<string, Promise<number>>();
-const slots: Promise<unknown>[] = [Promise.resolve(), Promise.resolve()];
-let turn = 0;
+let queue: Promise<unknown> = Promise.resolve(), restUntil = 0, failures = 0;
 
-/** The public Overpass server allows two requests at a time for the whole application. */
-function inSlot<T>(fn: () => Promise<T>): Promise<T> {
-  const i = (turn = 1 - turn);
-  const run = slots[i].then(fn, fn);
-  slots[i] = run.catch(() => {});
+/**
+ * The public Overpass server is shared and free. So the whole application sends one request at a time with a pause after
+ * each, keeps to OVERPASS_DAILY_LIMIT, and leaves the server alone for a while after any failure.
+ */
+function gently<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(async () => {
+    if (Date.now() < restUntil) throw new HttpError(503, 'The map service is resting. Please try again in a few minutes.');
+    const today = await AreaImport.countDocuments({ expiresAt: { $gt: new Date(Date.now() + 6 * DAY) } });
+    if (today >= config.OVERPASS_DAILY_LIMIT) throw new HttpError(503, 'We have loaded as many new areas as we can today. Please try again tomorrow.');
+    try { const value = await fn(); failures = 0; return value; } catch (err) { restUntil = Date.now() + Math.min(60, 5 * 2 ** failures++) * 60_000; throw err; }
+  });
+  queue = run.catch(() => {}).then(() => new Promise((r) => setTimeout(r, config.NODE_ENV === 'test' ? 0 : 1500)));
   return run;
 }
+
+const AMENITIES = 'restaurant fast_food food_court cafe bar pub ice_cream hospital clinic doctors dentist pharmacy bank post_office townhall library school college university cinema theatre arts_centre community_centre bus_station police courthouse place_of_worship marketplace toilets'.split(' ');
+const LEISURE = 'park garden sports_centre stadium fitness_centre swimming_pool'.split(' ');
+/** The same choice as the query below, for files that are read without Overpass. */
+export const isPlace = (t: Tags) => Boolean(t.name && (AMENITIES.includes(t.amenity) || t.shop || t.tourism || LEISURE.includes(t.leisure) || ['station', 'halt'].includes(t.railway) || t.public_transport === 'station' || (t.wheelchair && (t.amenity || t.leisure || t.railway || t.public_transport))));
+export const EXTRACT_FILTER = [`nwr/amenity=${AMENITIES.join(',')}`, 'nwr/shop', 'nwr/tourism', `nwr/leisure=${LEISURE.join(',')}`, 'nwr/railway=station,halt', 'nwr/public_transport=station', 'nwr/wheelchair'];
 
 async function importCell(c: { id: string; bbox: Bbox }) {
   const [w, s, e, n] = c.bbox;
   const query = `[out:json][timeout:40][bbox:${[s, w, n, e].map((v) => v.toFixed(5)).join(',')}];(
-    nwr[name][amenity~"^(restaurant|fast_food|food_court|cafe|bar|pub|ice_cream|hospital|clinic|doctors|dentist|pharmacy|bank|post_office|townhall|library|school|college|university|cinema|theatre|arts_centre|community_centre|bus_station|police|courthouse|place_of_worship|marketplace|toilets)$"];
+    nwr[name][amenity~"^(${AMENITIES.join('|')})$"];
     nwr[name][shop];
     nwr[name][tourism];
-    nwr[name][leisure~"^(park|garden|sports_centre|stadium|fitness_centre|swimming_pool)$"];
+    nwr[name][leisure~"^(${LEISURE.join('|')})$"];
     nwr[name][railway~"^(station|halt)$"];
     nwr[name][public_transport=station];
     nwr[name][wheelchair][~"^(amenity|leisure|railway|public_transport)$"~"."];
   );out tags center meta 6000;`;
-  const data = await getJson(config.OVERPASS_URL, { method: 'POST', body: new URLSearchParams({ data: query }) }, 45_000);
+  const data = await gently(() => getJson(config.OVERPASS_URL, { method: 'POST', body: new URLSearchParams({ data: query }) }, 45_000));
   // Overpass reports a query that ran out of time as a success with a remark.
   if (data.remark) throw new HttpError(502, 'The map service is busy. Please try again shortly.');
   const count = await saveElements(data.elements ?? []);
   await AreaImport.updateOne({ cell: c.id }, { $set: { count, expiresAt: new Date(Date.now() + 7 * DAY) } }, { upsert: true });
   return count;
+}
+
+/** Countries loaded in one go by `npm run import-extract`. Nothing inside them needs the public server. */
+export interface Region { name: string; rings: [number, number][][]; loadedAt: Date }
+let regions: { at: number; list: Region[] } | null = null;
+export const regionStore = () => mongoose.connection.collection<{ _id: string; list: Region[] }>('meta');
+async function covered(x: number, y: number) {
+  if (!regions || Date.now() - regions.at > 60_000) regions = { at: Date.now(), list: (await regionStore().findOne({ _id: 'regions' }))?.list ?? [] };
+  return regions.list.some((r) => r.rings.reduce((inside, ring) => ring.reduce((odd, [ax, ay], i) => {
+    const [bx, by] = ring[(i || ring.length) - 1];
+    return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !odd : odd;
+  }, inside), false));
 }
 
 /**
@@ -124,12 +150,14 @@ export async function loadArea([w, s, e, n]: Bbox, centre = { lat: (s + n) / 2, 
   const cells = cellsFor([Math.max(w, lng - REACH), Math.max(s, lat - REACH), Math.min(e, lng + REACH), Math.min(n, lat + REACH)])
     .map((c) => ({ ...c, id: `${EDITION}/${c.id}` })).sort((a, b) => near(a.bbox) - near(b.bbox));
   const done = new Set((await AreaImport.find({ cell: { $in: cells.map((c) => c.id) }, expiresAt: { $gt: new Date() } }).select('cell').lean()).map((c) => c.cell));
+  for (const c of cells) if (await covered((c.bbox[0] + c.bbox[2]) / 2, (c.bbox[1] + c.bbox[3]) / 2)) done.add(c.id);
   const next = cells.find((c) => !done.has(c.id));
   if (!next) return { imported: 0, done: cells.length, total: cells.length };
   // Two people searching for the same city share one request.
   let job = loading.get(next.id);
-  if (!job) loading.set(next.id, job = inSlot(() => importCell(next)).finally(() => loading.delete(next.id)));
-  return { imported: await job, done: done.size + 1, total: cells.length };
+  if (!job) loading.set(next.id, job = importCell(next).finally(() => loading.delete(next.id)));
+  const imported = await job;
+  return { imported, done: done.size + 1, total: cells.length };
 }
 
 export async function saveElements(elements: any[]) {
@@ -166,7 +194,7 @@ export async function saveElements(elements: any[]) {
             ...derive({ accessibilityFeatures, accessibilityLimitations, verified, openBarriers: old?.openBarriers ?? 0 }),
           },
           $setOnInsert: {
-            name: (t['name:en'] ?? t.name).slice(0, 160), category: categoryFromTags(t), address, city: t['addr:city'] ?? '',
+            name: (t['name:en'] ?? t.name).slice(0, 160), category: categoryFromTags(t), address, city: t['addr:city'] ?? '', words: wordsOf({ name: (t['name:en'] ?? t.name).slice(0, 160), address, city: t['addr:city'], category: categoryFromTags(t) }),
             coordinates: { type: 'Point', coordinates: [el.lng, el.lat] },
             openingHours: t.opening_hours, phone: t.phone ?? t['contact:phone'], website: safeUrl(t.website ?? t['contact:website']),
             description: (t['description:en'] ?? t.description)?.slice(0, 2000),

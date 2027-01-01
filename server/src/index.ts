@@ -4,6 +4,7 @@ import { createApp } from './app.ts';
 import { config } from './config.ts';
 import { logger } from './lib/logger.ts';
 import './models/index.ts';
+import { prepareSearch } from './services/prepare.ts';
 import { preparePrivateData } from './services/privacy.ts';
 
 mongoose.set('strictQuery', true);
@@ -20,6 +21,7 @@ try {
 }
 try {
   const sealed = await preparePrivateData();
+await prepareSearch();
   if (sealed) logger.info({ accounts: sealed }, 'Encrypted private details saved by an earlier version');
 } catch (err) {
   logger.fatal({ err: String(err) }, 'Private details could not be opened, so the API did not start');

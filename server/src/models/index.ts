@@ -5,6 +5,7 @@ import {
 } from '../../../shared/taxonomy.ts';
 
 import { open, seal } from '../lib/vault.ts';
+import { wordsOf } from '../lib/words.ts';
 
 const ref = (name: string, required = false) => ({ type: Schema.Types.ObjectId, ref: name, required });
 const image = new Schema({ url: { type: String, required: true }, alt: { type: String, default: '' } }, { _id: false });
@@ -95,6 +96,7 @@ const featureSchema = new Schema({
   updatedAt: { type: Date, default: Date.now },
 }, { _id: false });
 
+export const BOX_INDEX = 'box';
 const locationSchema = new Schema({
   name: { type: String, required: true, trim: true, maxlength: 160 },
   description: { type: String, maxlength: 2000 },
@@ -122,6 +124,10 @@ const locationSchema = new Schema({
   }],
   markerStatus: { type: String, enum: MARKER_STATUSES, default: 'unknown', index: true },
   score: { type: Number, default: null },
+  /** How many facilities have a known answer. Kept here so lists can be sorted by it quickly. */
+  known: { type: Number, default: 0 },
+  /** Simplified words from the name, address, city and type. Search looks these up by how they start. */
+  words: { type: [String], select: false },
   ratingAverage: { type: Number, default: null },
   ratingCount: { type: Number, default: 0 },
   openBarriers: { type: Number, default: 0 },
@@ -136,7 +142,18 @@ const locationSchema = new Schema({
 locationSchema.index({ coordinates: '2dsphere' });
 locationSchema.index({ osmId: 1 }, { unique: true, partialFilterExpression: { osmId: { $type: 'string' } } });
 locationSchema.index({ 'accessibilityFeatures.key': 1, 'accessibilityFeatures.status': 1 });
-locationSchema.index({ name: 'text', address: 'text', city: 'text' });
+locationSchema.index({ words: 1 });
+locationSchema.index({ 'coordinates.coordinates.0': 1, 'coordinates.coordinates.1': 1 }, { name: BOX_INDEX });
+locationSchema.index({ isDemo: 1, known: -1, lastUpdated: -1, _id: 1 });
+locationSchema.index({ isDemo: 1, published: 1 });
+locationSchema.index({ name: 1, _id: 1 });
+locationSchema.index({ lastUpdated: -1, _id: 1 });
+locationSchema.index({ updatedAt: -1 });
+locationSchema.index({ ratingAverage: -1, ratingCount: -1, _id: 1 });
+locationSchema.pre('save', function () {
+  this.set('words', wordsOf(this));
+  this.known = this.accessibilityFeatures.filter((f) => f.status !== 'unknown').length;
+});
 
 const areaImportSchema = new Schema({ cell: { type: String, unique: true }, count: Number, expiresAt: { type: Date, index: { expireAfterSeconds: 0 } } }, { timestamps: true });
 const viewSchema = new Schema({ locationId: ref('Location', true), day: { type: String, required: true }, count: { type: Number, default: 0 } });

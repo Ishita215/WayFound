@@ -275,3 +275,20 @@ test('Google login leaves for Google safely, and a cancelled login is explained'
   expect(asked.searchParams.get('state')!.length).toBeGreaterThan(30);
   expect(asked.search).not.toContain('secret');
 });
+
+test('searching for a city shows all its places on a map and in a list, and fills in the missing ones', async ({ page }) => {
+  const place = (await (await page.request.get(`${BASE}/api/locations?limit=1`)).json()).items[0];
+  const bbox = [place.lng - 0.02, place.lat - 0.02, place.lng + 0.02, place.lat + 0.02], inside = (await (await page.request.get(`${BASE}/api/locations/markers?bbox=${bbox}`)).json()).total;
+  await page.route('**/api/geo/understand?*', (r) => r.fulfill({ json: { text: '', category: null, area: { name: 'Testville', label: 'Testville, Testland', lat: place.lat, lng: place.lng, bbox } } }));
+  let calls = 0;
+  await page.route('**/api/locations/load-area', (r) => { calls++; return r.fulfill({ json: { imported: 0, done: Math.min(calls, 4), total: 4 } }); });
+  await page.goto('/start');
+  await page.getByRole('combobox').first().fill('Testville');
+  await page.getByRole('combobox').first().press('Enter');
+  await expect(page.getByRole('heading', { name: new RegExp(`^${inside} places? in Testville$`) })).toBeVisible();
+  await expect(page.getByRole('region', { name: /Map of search results/ })).toBeVisible();
+  await expect(page.locator('.pin').first()).toBeVisible();
+  await expect(page.getByText('Showing every place OpenStreetMap has for Testville.')).toBeVisible();
+  await page.getByRole('button', { name: 'Search for places named "Testville" instead' }).click();
+  await expect(page.getByRole('heading', { name: '0 places for "Testville"' })).toBeVisible();
+});

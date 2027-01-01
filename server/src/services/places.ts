@@ -5,8 +5,9 @@ import {
   type FeatureKey, type FeatureSource, type FeatureStatus,
 } from '../../../shared/taxonomy.ts';
 import { escapeRegex } from '../lib/http.ts';
+import { simplify } from '../lib/words.ts';
 import { lat, lng } from '../lib/zod.ts';
-import { Location, Report, Review, type Id, type LocationDoc } from '../models/index.ts';
+import { BOX_INDEX, Location, Report, Review, type Id, type LocationDoc } from '../models/index.ts';
 
 type Derivable = { accessibilityFeatures: { status: FeatureStatus | string }[]; accessibilityLimitations: unknown[]; verified: boolean; openBarriers: number };
 export const derive = (l: Derivable) => {
@@ -14,6 +15,7 @@ export const derive = (l: Derivable) => {
   return {
     markerStatus: markerStatus({ features, limitations: l.accessibilityLimitations, verified: l.verified, openBarriers: l.openBarriers }),
     score: accessibilityScore(features, l.verified),
+    known: features.filter((f) => f.status !== 'unknown').length,
   };
 };
 export const applyDerived = (l: LocationDoc) =>
@@ -53,7 +55,7 @@ export const searchSchema = z.object({
   radius: z.coerce.number().min(0.1).max(100).optional(),
   sort: z.enum(['relevance', 'distance', 'updated', 'rating', 'name', 'information']).default('relevance'),
   page: z.coerce.number().int().min(1).max(1000).default(1),
-  limit: z.coerce.number().int().min(1).max(5000).default(24),
+  limit: z.coerce.number().int().min(1).max(20_000).default(24),
 });
 export type SearchInput = z.input<typeof searchSchema>;
 
@@ -75,16 +77,15 @@ export function toCard(l: any) {
     distanceKm: typeof l.distance === 'number' ? Math.round(l.distance / 10) / 100 : null,
   };
 }
+const markerFields = { name: 1, category: 1, address: 1, city: 1, coordinates: 1, markerStatus: 1, isDemo: 1 } as const;
 export type Card = ReturnType<typeof toCard>;
 
-export async function searchPlaces(raw: SearchInput) {
+export async function searchPlaces(raw: SearchInput, markersOnly = false) {
   const s = searchSchema.parse(raw);
   const and: QueryFilter<any>[] = [{ published: true }];
-  for (const word of (s.q ?? '').split(/\s+/).filter(Boolean).slice(0, 8)) {
-    const rx = new RegExp(escapeRegex(word), 'i');
-    and.push({ $or: [{ name: rx }, { address: rx }, { city: rx }, { category: rx }] });
-  }
-  if (s.city) and.push({ $or: [{ city: new RegExp(escapeRegex(s.city), 'i') }, { address: new RegExp(escapeRegex(s.city), 'i') }] });
+  const starting = (words: string[]) => words.map((w) => ({ words: { $regex: `^${escapeRegex(w)}` } }));
+  if (s.q) { const words = simplify(s.q).slice(0, 8); and.push(...(words.length ? starting(words) : [{ _id: null }])); }
+  if (s.city) and.push(...starting(simplify(s.city)));
   if (s.category?.length) and.push({ category: { $in: s.category } });
   if (s.status?.length) and.push({ markerStatus: { $in: s.status } });
   // Every selected facility must be recorded as available. Unknown does not count as a match.
@@ -95,22 +96,28 @@ export async function searchPlaces(raw: SearchInput) {
   }
   const match = { $and: and };
   const near = s.lat !== undefined && s.lng !== undefined;
-  const pipeline: any[] = near
-    ? [{ $geoNear: { near: { type: 'Point', coordinates: [s.lng, s.lat] }, distanceField: 'distance', maxDistance: (s.radius ?? 25) * 1000, spherical: true, query: match } }]
-    : [{ $match: match }];
-  pipeline.push({ $addFields: { known: { $size: { $filter: { input: '$accessibilityFeatures', cond: { $ne: ['$$this.status', 'unknown'] } } } } } });
   const sorts: Record<string, any> = {
     relevance: near ? { distance: 1, _id: 1 } : { isDemo: 1, known: -1, lastUpdated: -1, _id: 1 },
     distance: near ? { distance: 1, _id: 1 } : { name: 1, _id: 1 },
     updated: { lastUpdated: -1, _id: 1 }, rating: { ratingAverage: -1, ratingCount: -1, _id: 1 },
     name: { name: 1, _id: 1 }, information: { known: -1, _id: 1 },
   };
-  pipeline.push({ $sort: sorts[s.sort] }, {
-    $facet: { items: [{ $skip: (s.page - 1) * s.limit }, { $limit: s.limit }, { $project: { ...cardFields, distance: 1 } }], total: [{ $count: 'n' }] },
-  });
-  const [r] = await Location.aggregate(pipeline);
-  const total = r.total[0]?.n ?? 0;
-  return { items: r.items.map(toCard) as Card[], total, page: s.page, pages: Math.max(1, Math.ceil(total / s.limit)) };
+  const fields = markersOnly ? markerFields : cardFields, skip = (s.page - 1) * s.limit;
+  let items: any[], total: number;
+  if (near) {
+    const [r] = await Location.aggregate([
+      { $geoNear: { near: { type: 'Point', coordinates: [s.lng!, s.lat!] }, distanceField: 'distance', maxDistance: (s.radius ?? 25) * 1000, spherical: true, query: match } },
+      { $project: { ...cardFields, distance: 1, known: 1 } },
+      { $facet: { items: [{ $sort: sorts[s.sort] }, { $skip: skip }, { $limit: s.limit }, { $project: { ...fields, distance: 1 } }], total: [{ $count: 'n' }] } },
+    ]);
+    items = r.items; total = r.total[0]?.n ?? 0;
+  } else {
+    // A box on the map is small compared with the whole collection, so always start from it.
+    const hint = s.bbox ? BOX_INDEX : undefined, list = Location.find(match).select(fields).sort(sorts[s.sort]).skip(skip).limit(s.limit).allowDiskUse(true).lean(), count = Location.countDocuments(match);
+    if (hint) { list.hint(hint); count.hint(hint); }
+    [items, total] = await Promise.all([list, count]);
+  }
+  return { items: items.map(toCard) as Card[], total, page: s.page, pages: Math.max(1, Math.ceil(total / s.limit)) };
 }
 
 /** Ranks places by how many of the chosen needs they are recorded as meeting, and says why. */

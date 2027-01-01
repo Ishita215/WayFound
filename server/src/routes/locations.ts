@@ -18,7 +18,7 @@ locationsRouter.get('/', async (req, res) => void res.json(await searchPlaces(pa
 
 /** Small payload for map markers. */
 locationsRouter.get('/markers', async (req, res) => {
-  const r = await searchPlaces({ ...parse(searchSchema.omit({ limit: true, page: true }), req.query), limit: 5000, sort: 'information' });
+  const r = await searchPlaces({ ...parse(searchSchema.omit({ limit: true, page: true }), req.query), limit: 20_000, sort: 'information' }, true);
   res.json({ total: r.total, items: r.items.map(({ id, name, category, address, city, lat, lng, markerStatus, isDemo }) => ({ id, name, category, address, city, lat, lng, markerStatus, isDemo })) });
 });
 

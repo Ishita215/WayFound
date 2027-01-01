@@ -47,6 +47,7 @@ const schema = z.object({
   NOMINATIM_URL: z.string().default('https://nominatim.openstreetmap.org'),
   OVERPASS_URL: z.string().default('https://overpass-api.de/api/interpreter'),
   OSRM_FOOT_URL: z.string().default('https://routing.openstreetmap.de/routed-foot'),
+  OVERPASS_DAILY_LIMIT: z.coerce.number().int().min(0).default(100),
   HTTP_USER_AGENT: z.string().default('everyone-accessibility-app/1.0'),
 
   DEFAULT_CITY: z.string().default('New Delhi'),
