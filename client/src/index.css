@@ -1,0 +1,125 @@
+@import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css' layer(base);
+
+@theme {
+  --font-sans: 'Manrope Variable', system-ui, sans-serif;
+  --color-navy: #000000;
+  --color-teal: #e2e2e2;
+  --color-teal-soft: #efefef;
+  --color-paper: #f8f8f8;
+  --color-ink: #171717;
+  --color-muted: #595959;
+  --color-line: #d9d9d9;
+  --color-surface: #ffffff;
+  /* The theme is black and white. The names stay so that components need no change. Red is the one colour, kept for barriers and errors. */
+  --color-teal-ink: #000000;
+  --color-amber: #d6d6d6;
+  --color-amber-ink: #333333;
+  --color-amber-soft: #ebebeb;
+  --color-red: #d33a3a;
+  --color-red-ink: #b3261e;
+  --color-red-soft: #fbeaea;
+  --color-control: #767676;
+}
+
+:root { color-scheme: light; scroll-padding-top: 5.5rem; }
+html { font-size: 100%; }
+html[data-text='large'] { font-size: 115%; }
+html[data-text='larger'] { font-size: 132%; }
+html[data-contrast='high'] {
+  --color-muted: #1f1f1f; --color-ink: #000; --color-line: #000; --color-control: #000; --color-teal: #fff; --color-teal-soft: #fff; --color-paper: #fff;
+  --color-amber: #fff; --color-amber-ink: #000; --color-red-ink: #7a0000; --color-amber-soft: #fff; --color-red-soft: #fff;
+}
+html[data-underline='true'] a { text-decoration: underline; text-underline-offset: 0.2em; }
+
+@layer base {
+  body { @apply bg-paper font-sans text-ink antialiased; line-height: 1.6; }
+  h1, h2, h3 { @apply text-navy; line-height: 1.12; letter-spacing: -0.025em; font-weight: 750; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, [role='button'], summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-navy); outline-offset: 3px; box-shadow: 0 0 0 3px #fff; }
+  html[data-focus='strong'] :focus-visible { outline-width: 5px; outline-color: #b3261e; }
+  main:focus, h1:focus { outline: none; box-shadow: none; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+}
+
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-7xl px-5 sm:px-8; }
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2 text-[0.95rem] font-bold transition-[background-color,transform,border-color] duration-150 active:scale-[0.97] disabled:opacity-55; }
+  .btn-primary { @apply border-2 border-navy bg-navy text-white hover:bg-white hover:text-navy; }
+  .btn-dark { @apply bg-navy text-white hover:bg-[#333333]; }
+  .btn-outline { @apply border-2 border-control bg-surface text-navy hover:border-navy; }
+  .btn-ghost { @apply text-navy hover:bg-teal-soft; }
+  .btn-danger { @apply bg-red-ink text-white hover:bg-[#8a1a14]; }
+  .btn-sm { @apply min-h-10 px-4 py-1 text-sm; }
+  .link { @apply font-bold text-teal-ink underline decoration-1 underline-offset-4 hover:decoration-2; }
+  .card { @apply rounded-2xl border border-line bg-surface; }
+  .input { @apply min-h-11 w-full rounded-xl border border-control bg-surface px-3.5 py-2 text-ink placeholder:text-muted; }
+  .input[aria-invalid='true'] { @apply border-2 border-red-ink; }
+  .choice { @apply flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-2 font-semibold transition-colors hover:border-navy has-checked:border-teal-ink has-checked:bg-teal-soft; }
+  .choice input { @apply size-5 shrink-0 accent-[#000000]; }
+  .tag { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-bold; }
+  .table { @apply w-full border-collapse text-left; }
+  .table th { @apply border-b border-line px-3 py-2 text-sm font-bold text-muted; }
+  .table td { @apply border-b border-line px-3 py-3 align-top; }
+}
+
+/* Outlined type, carried over from the original front page. */
+.outlined { color: transparent; -webkit-text-stroke: 1.5px var(--color-navy); }
+
+/* The original front page. It asks for Gilroy and falls back to the browser's serif, which is how it has always looked here. */
+.front, .front h1, .front h2 { font-family: gilroy, 'Times New Roman', Times, serif; letter-spacing: 0; line-height: 1.25; }
+.front-loop { position: absolute; top: 30%; display: flex; width: 100%; font-size: clamp(5rem, 15.6vw, 12.5rem); line-height: 1; white-space: nowrap; text-transform: uppercase; }
+.front-loop > * { flex: none; padding-right: 0.25em; font-size: inherit; font-weight: 400; line-height: 1; animation: front-loop 15s linear infinite; }
+.front-loop.paused > * { animation-play-state: paused; }
+.front-loop span { color: transparent; -webkit-text-stroke: 1.2px #000; }
+@keyframes front-loop { to { transform: translateX(-100%); } }
+.front-intro { position: absolute; top: 56%; left: 5%; width: min(25vw, 24rem); font-size: 1.05rem; text-transform: uppercase; }
+.front-left, .front-right { position: absolute; max-width: 31vw; text-transform: uppercase; }
+.front-left { top: 26%; left: 5%; }
+.front-right { top: 34%; right: 5%; text-align: end; }
+.front-last { top: 24%; }
+.front-left h2, .front-right h2 { font-size: clamp(1.6rem, 2.9vw, 3.4rem); font-weight: 700; line-height: 1.4; color: #000; text-wrap: nowrap; }
+.front-left p, .front-right p { color: #5f5f5f; }
+@media (max-width: 899px) {
+  .front-loop { top: 15%; font-size: 5rem; }
+  .front-intro { top: 29%; width: 90%; font-size: 0.95rem; }
+  .front-left, .front-right { max-width: 90%; }
+  .front-left { top: 9%; } .front-right { top: 25%; } .front-last { top: 11%; }
+  .front-left h2, .front-right h2 { font-size: 1.5rem; line-height: 1.25; }
+}
+/* Without movement the sentence is set in full, beside the character. */
+@media (prefers-reduced-motion: reduce) { .front-loop { top: 20%; left: 5%; width: min(90%, 24rem); font-size: 2.4rem; white-space: normal; } .front-loop > :not(:first-child), .front-pause { display: none; } }
+html[data-motion='reduce'] .front-loop { top: 20%; left: 5%; width: min(90%, 24rem); font-size: 2.4rem; white-space: normal; }
+html[data-motion='reduce'] :is(.front-loop > :not(:first-child), .front-pause) { display: none; }
+.ultron :focus-visible { outline-color: #fff; box-shadow: 0 0 0 3px #000; }
+.start-map { background-image: linear-gradient(#e4e4e4 2px, transparent 2px), linear-gradient(90deg, #e4e4e4 2px, transparent 2px), linear-gradient(115deg, transparent 48%, #d2d2d2 48% 52%, transparent 52%); background-size: 46px 46px, 46px 46px, 100% 100%; }
+
+/* Map */
+.leaflet-container { font: inherit; background: #eeeeee; isolation: isolate; }
+.leaflet-tile-pane { filter: grayscale(1) contrast(1.06); }
+.leaflet-control-attribution { font-size: 0.75rem; }
+.leaflet-control-attribution a { color: #000000; text-decoration: underline; }
+.leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
+.pin { display: grid; place-items: center; border: 3px solid #fff; box-shadow: 0 1px 5px rgb(0 0 0 / 0.45); transition: transform 0.18s; animation: pin-in 0.3s ease-out backwards; }
+.leaflet-marker-icon:hover .pin, .leaflet-marker-icon:focus-visible .pin { transform: scale(1.18); }
+.pin svg { width: 17px; height: 17px; }
+.pin.selected { outline: 4px solid #000000; }
+.pin-verified { width: 34px; height: 34px; border-radius: 50%; background: #000000; color: #fff; }
+.pin-partial { width: 34px; height: 34px; border-radius: 9px; background: #d6d6d6; color: #000; border-color: #000; }
+.pin-reported { width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #000000; border-color: #000000; }
+.pin-unknown { width: 28px; height: 28px; border-radius: 50%; background: #666666; color: #fff; }
+.pin-barrier { width: 36px; height: 36px; border-radius: 9px 9px 50% 50%; background: #b3261e; color: #fff; }
+.pin-cluster { width: 44px; height: 44px; border-radius: 50%; background: #000000; color: #fff; font-weight: 800; font-size: 14px; }
+.pin-user { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 7px solid #000; outline: 2px solid #fff; }
+@keyframes pin-in { from { transform: scale(0.4); opacity: 0; } }
+
+.skeleton { background: linear-gradient(90deg, #ebebeb 25%, #f7f7f7 50%, #ebebeb 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; border-radius: 0.75rem; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.listening-ring { animation: ring 1.5s infinite ease-out; }
+@keyframes ring { from { box-shadow: 0 0 0 0 rgb(120 120 120 / 0.55); } to { box-shadow: 0 0 0 16px rgb(120 120 120 / 0); } }
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+html[data-motion='reduce'] *, html[data-motion='reduce'] ::before, html[data-motion='reduce'] ::after { animation: none !important; transition: none !important; }
+@media (forced-colors: active) { .pin, .tag, .btn { border: 2px solid CanvasText; } }

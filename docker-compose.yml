@@ -1,0 +1,66 @@
+# docker compose up --build            website on http://localhost:4100, email inbox on http://localhost:8025
+# docker compose --profile ai up       also runs a local language model with Ollama
+# Settings and keys are read from .env beside this file. See server/.env.example for the names.
+services:
+  app:
+    build: .
+    ports: ["${APP_PORT:-4100}:4100"]
+    environment:
+      MONGO_URI: mongodb://mongo:27017/everyone
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:4100}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+      MAIL_FROM: ${MAIL_FROM:-EVERYONE <no-reply@example.com>}
+      AI_PROVIDER: ${AI_PROVIDER:-auto}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-6}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      OLLAMA_VISION_MODEL: ${OLLAMA_VISION_MODEL:-llama3.2-vision}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      OPENROUTESERVICE_API_KEY: ${OPENROUTESERVICE_API_KEY:-}
+      DEFAULT_CITY: ${DEFAULT_CITY:-New Delhi}
+      DEFAULT_LAT: ${DEFAULT_LAT:-28.6304}
+      DEFAULT_LNG: ${DEFAULT_LNG:-77.2177}
+    volumes: ["uploads:/app/server/var"]
+    depends_on:
+      mongo: { condition: service_healthy }
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:8
+    # Not published to the host, so only the app can reach it.
+    volumes: ["mongo:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Catches every email in development. Set SMTP_URL to use a real mail server.
+  mailpit:
+    image: axllent/mailpit
+    ports: ["127.0.0.1:8025:8025"]
+
+  ollama:
+    image: ollama/ollama
+    profiles: [ai]
+    volumes: ["ollama:/root/.ollama"]
+
+  # Downloads the two models once (several GB), then exits.
+  ollama-models:
+    image: ollama/ollama
+    profiles: [ai]
+    depends_on: [ollama]
+    environment: { OLLAMA_HOST: "http://ollama:11434" }
+    entrypoint: ["/bin/sh", "-c", "until ollama list >/dev/null 2>&1; do sleep 2; done; ollama pull ${OLLAMA_MODEL:-llama3.2} && ollama pull ${OLLAMA_VISION_MODEL:-llama3.2-vision}"]
+
+volumes:
+  mongo:
+  uploads:
+  ollama:
