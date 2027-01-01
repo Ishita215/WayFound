@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell, Protected } from './components/AppShell.tsx';
 import { Layout } from './components/Layout.tsx';
+import { Opening } from './components/Opening.tsx';
 import { ToastProvider } from './components/ui.tsx';
 import './index.css';
 import { queryClient } from './lib/api.ts';
@@ -29,7 +30,7 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode><Boundary><QueryClientProvider client={queryClient}><SessionProvider><ToastProvider><BrowserRouter><Routes>
+  <StrictMode><Boundary><QueryClientProvider client={queryClient}><SessionProvider><ToastProvider><Opening /><BrowserRouter><Routes>
     <Route element={<Layout />}>
       <Route index element={<Home />} />
       <Route path="about" element={<About />} /><Route path="how-it-works" element={<How />} /><Route path="accessibility-guide" element={<Guide />} /><Route path="contact" element={<Contact />} /><Route path="privacy" element={<Privacy />} /><Route path="terms" element={<Terms />} />

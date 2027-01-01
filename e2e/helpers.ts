@@ -11,6 +11,9 @@ export const test = base.extend({
     page.on('console', (m) => { if (m.type() === 'error' && /Content Security Policy|Warning|React/.test(m.text())) errors.push(m.text()); });
     await page.route('**/*.tile.openstreetmap.org/**', (r) => r.fulfill({ status: 204 }));
     await page.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ status: 204 }));
+    // Steps past the opening scene wherever it appears. It has a test of its own.
+    const skip = page.getByRole('button', { name: 'Skip', exact: true });
+    await page.addLocatorHandler(skip, () => skip.click());
     await use(page);
     expect(errors).toEqual([]);
   },

@@ -102,7 +102,7 @@ test('keyboard: skip link, menus, search and dialogs', async ({ page }) => {
 test('front page: keeps the scrolling character, and its buttons lead on', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('You matter to us, today and always.');
-  const picture = () => page.locator('canvas').evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(c.width / 2 - 100, c.height / 2 - 100, 200, 200).data; let n = 0; for (let i = 0; i < d.length; i += 4) n = (n * 31 + d[i]) >>> 0; return n; });
+  const picture = () => page.locator('main canvas').evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(c.width / 2 - 100, c.height / 2 - 100, 200, 200).data; let n = 0; for (let i = 0; i < d.length; i += 4) n = (n * 31 + d[i]) >>> 0; return n; });
   await expect.poll(picture).not.toBe(0);
   const before = await picture();
   await page.evaluate(() => scrollTo(0, innerHeight * 3));

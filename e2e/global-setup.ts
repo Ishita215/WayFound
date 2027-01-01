@@ -26,7 +26,7 @@ export default async function setup() {
   await mongoose.connect(DB);
   const kinds = ['unknown', 'partial', 'reported'], cats = ['cafe', 'restaurant', 'shopping', 'healthcare'], now = new Date();
   await mongoose.connection.collection('locations').insertMany(Array.from({ length: 160 }, (_, i) => ({
-    name: `Crowd ${i}`, category: cats[i % 4], address: `${i} Crowd Road`, city: 'New Delhi', source: 'admin', markerStatus: kinds[i % 3], verificationStatus: 'unverified', published: true, isDemo: false,
+    name: `Crowd ${i}`, words: ['crowd', `${i}`, 'road', 'new', 'delhi', cats[i % 4]], category: cats[i % 4], address: `${i} Crowd Road`, city: 'New Delhi', source: 'admin', markerStatus: kinds[i % 3], verificationStatus: 'unverified', published: true, isDemo: false,
     coordinates: { type: 'Point', coordinates: [77.2177 + 0.02 * Math.sin(i * 12.9898) * Math.cos(i), 28.6304 + 0.02 * Math.cos(i * 78.233)] },
     accessibilityFeatures: [], photographs: [], limitations: [], ratingAverage: 0, ratingCount: 0, openBarriers: 0, lastUpdated: now, createdAt: now, updatedAt: now,
   })));

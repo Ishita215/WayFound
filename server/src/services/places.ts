@@ -55,7 +55,7 @@ export const searchSchema = z.object({
   radius: z.coerce.number().min(0.1).max(100).optional(),
   sort: z.enum(['relevance', 'distance', 'updated', 'rating', 'name', 'information']).default('relevance'),
   page: z.coerce.number().int().min(1).max(1000).default(1),
-  limit: z.coerce.number().int().min(1).max(20_000).default(24),
+  limit: z.coerce.number().int().min(1).max(50_000).default(24),
 });
 export type SearchInput = z.input<typeof searchSchema>;
 

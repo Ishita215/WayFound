@@ -120,7 +120,15 @@ service, set `HTTP_USER_AGENT` to your own app name, and change the tile server.
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the architecture and the reasons behind it. The original front page
 (`index.html`, `style.css`, `script.js` and its frames) is still in this folder, unchanged.
 
-### Searching by city or area
+### The opening scene
+
+Opening the site at the front page plays a short scene (`client/src/components/Opening.tsx`, pictures in `client/public/hands`). Two hands reach for a ball while the page loads, and pressing the ball fills the screen with white light that becomes the page. A tap or the Enter key works as well as holding. Skip and Escape leave at once, and movement is left out for people who ask for less of it.
+
+## The book of true stories
+
+Below the character, the front page has a book whose pages turn as you scroll (`client/src/components/StoryBook.tsx`). Every story is a publicly reported event with its date and a link to its source. Check the date, the facts and the outcome against the source before you add one, and never invent or embellish a story about a real person. It becomes a plain list of cards for people who ask for less movement, and when larger text needs more room.
+
+## Searching by city or area
 
 Typing "Pune" or "cafes in Jaipur" shows every stored place inside that area, on a map and in a list. Missing parts are loaded from OpenStreetMap, from the centre outwards, four parts at a time, and kept for a week. The public Overpass server is shared, so the website sends one request at a time, loads at most `OVERPASS_DAILY_LIMIT` parts a day (100) and rests after a failure. To cover a whole country, load it from a file instead:
 

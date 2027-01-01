@@ -160,6 +160,9 @@ export async function loadArea([w, s, e, n]: Bbox, centre = { lat: (s + n) / 2, 
   return { imported, done: done.size + 1, total: cells.length };
 }
 
+/** The index only covers places that have a map id, so the database uses it only when the question says so too. */
+const byOsmId = (osmId: any) => ({ $and: [{ osmId }, { osmId: { $type: 'string' } }] });
+
 export async function saveElements(elements: any[]) {
   const seen = new Map<string, any>();
   for (const el of elements) {
@@ -167,7 +170,7 @@ export async function saveElements(elements: any[]) {
     if (lat === undefined || !el.tags?.name) continue;
     seen.set(`${el.type}/${el.id}`, { ...el, lat, lng });
   }
-  const existing = new Map((await Location.find({ osmId: { $in: [...seen.keys()] } })).map((l) => [l.osmId!, l]));
+  const existing = new Map((await Location.find(byOsmId({ $in: [...seen.keys()] }))).map((l) => [l.osmId!, l]));
   const writes: any[] = [];
   for (const [osmId, el] of seen) {
     const t: Tags = el.tags;
@@ -187,7 +190,7 @@ export async function saveElements(elements: any[]) {
     const address = [[t['addr:housenumber'], t['addr:street'] ?? t['addr:place']].filter(Boolean).join(' '), t['addr:suburb'], t['addr:city'], t['addr:postcode']].filter(Boolean).join(', ');
     writes.push({
       updateOne: {
-        filter: { osmId }, upsert: true,
+        filter: byOsmId(osmId), upsert: true,
         update: {
           $set: {
             accessibilityFeatures, accessibilityLimitations, osmTimestamp: updatedAt,
