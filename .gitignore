@@ -1,4 +1,5 @@
 .DS_Store
+<<<<<<< HEAD
 node_modules/
 dist/
 .env
@@ -8,3 +9,5 @@ server/var/
 test-results/
 playwright-report/
 *.log
+=======
+>>>>>>> 3929d32497cf3fc2ae6fdb0e7447812513c51f31
